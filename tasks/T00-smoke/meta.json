@@ -1,0 +1,6 @@
+{
+  "tier": "easy",
+  "tags": ["smoke", "bootstrap"],
+  "timeout_ms": 120000,
+  "budget_usd": 0.05
+}

@@ -1,0 +1,150 @@
+# Daino baseline-versus-change evaluation pipeline skeleton
+# Purpose: evaluate AI coding setup changes (candidate bundle) against a champion baseline bundle.
+#
+# Notes:
+# - Assumes Daino repo is this pipeline's repository.
+# - Fill in scripts for fixture export and agent run orchestration.
+# - Uses existing Daino commands: reduce, check, compare.
+
+trigger: none
+pr: none
+
+parameters:
+- name: workItemId
+  displayName: ADO Work Item ID
+  type: string
+  default: ""
+- name: taskId
+  displayName: Daino Task ID (example: T14231-date-parse)
+  type: string
+  default: ""
+- name: baselineBundleId
+  displayName: Baseline Bundle ID
+  type: string
+  default: demo00000001
+- name: candidateBundleId
+  displayName: Candidate Bundle ID
+  type: string
+  default: demo00000002
+- name: fixtureRepoUrl
+  displayName: Source Repo URL
+  type: string
+  default: ""
+- name: fixtureCommitSha
+  displayName: Source Commit SHA
+  type: string
+  default: ""
+
+variables:
+  BUN_INSTALL: "bun install --frozen-lockfile"
+
+stages:
+- stage: PrepareFixture
+  displayName: Prepare Task Fixture
+  jobs:
+  - job: BuildFixture
+    displayName: Build fixture from pinned commit
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+
+    - script: |
+        set -euo pipefail
+        if ! command -v bun >/dev/null 2>&1; then
+          curl -fsSL https://bun.sh/install | bash
+          export BUN_INSTALL="$HOME/.bun/bin/bun"
+          echo "##vso[task.setvariable variable=BUN]$BUN_INSTALL"
+        else
+          echo "##vso[task.setvariable variable=BUN]bun"
+        fi
+      displayName: Ensure Bun available
+
+    - script: |
+        set -euo pipefail
+        ${BUN:-bun} --version
+        ${BUN:-bun} install --frozen-lockfile
+      displayName: Install dependencies
+
+    - script: |
+        set -euo pipefail
+        test -n "${{ parameters.taskId }}"
+        mkdir -p "tasks/${{ parameters.taskId }}/fixture"
+
+        # TODO: Replace this placeholder with your real fixture export script.
+        # Expected behavior:
+        # 1) Checkout source repo at exact commit SHA
+        # 2) Copy include_paths into tasks/<taskId>/fixture
+        # 3) Write tasks/<taskId>/fixture.contract.json
+        # 4) Generate tasks/<taskId>/verify.sh from acceptance criteria
+        echo "TODO: export fixture from '${{ parameters.fixtureRepoUrl }}' at '${{ parameters.fixtureCommitSha }}'"
+      displayName: Export product repo snapshot into fixture
+
+- stage: RunArms
+  displayName: Run Baseline and Candidate Arms
+  dependsOn: PrepareFixture
+  jobs:
+  - job: RunBaseline
+    displayName: Run baseline bundle
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - script: |
+        set -euo pipefail
+        ${BUN:-bun} install --frozen-lockfile
+
+        # TODO: Replace with your real runner invocation that appends events.
+        # Example helper scaffold (creates initial events file):
+        ${BUN:-bun} run new-run -- --bundle "${{ parameters.baselineBundleId }}" --task "${{ parameters.taskId }}" --replicate 0
+      displayName: Execute baseline arm
+
+  - job: RunCandidate
+    displayName: Run candidate bundle
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - script: |
+        set -euo pipefail
+        ${BUN:-bun} install --frozen-lockfile
+
+        # TODO: Replace with your real runner invocation that appends events.
+        ${BUN:-bun} run new-run -- --bundle "${{ parameters.candidateBundleId }}" --task "${{ parameters.taskId }}" --replicate 0
+      displayName: Execute candidate arm
+
+- stage: AnalyzeAndPublish
+  displayName: Analyze and Publish Verdict
+  dependsOn: RunArms
+  jobs:
+  - job: Compare
+    displayName: Reduce, check, compare
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+
+    - script: |
+        set -euo pipefail
+        ${BUN:-bun} install --frozen-lockfile
+        ${BUN:-bun} run reduce
+        ${BUN:-bun} run check
+      displayName: Build analysis views and enforce integrity
+
+    - script: |
+        set -euo pipefail
+        ${BUN:-bun} run compare -- "${{ parameters.baselineBundleId }}" "${{ parameters.candidateBundleId }}" | tee compare-output.txt
+      displayName: Compare baseline vs candidate
+
+    - task: PublishBuildArtifacts@1
+      displayName: Publish compare output artifact
+      inputs:
+        PathtoPublish: compare-output.txt
+        ArtifactName: daino-compare
+        publishLocation: Container
+
+    - script: |
+        set -euo pipefail
+        # TODO: Post compare-output.txt summary back to ADO work item or PR comment.
+        echo "TODO: publish verdict to ADO for work item ${{ parameters.workItemId }}"
+      displayName: Publish verdict to ADO (placeholder)

@@ -1,0 +1,20 @@
+{
+  "name": "daino",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "reduce": "bun src/reduce.ts",
+    "compare": "bun src/compare.ts",
+    "check": "bun src/reduce.ts --check",
+    "autopsy": "bun src/autopsy.ts",
+    "new-run": "bun src/new-run.ts"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "label": "demo-baseline",
+  "notes": "Starter bundle for local smoke checks",
+  "files": {
+    "CLAUDE.md": "0000000000000000",
+    "copilot-instructions.md": "0000000000000000"
+  },
+  "tools": ["read_file", "apply_patch"],
+  "tree": ["src", "sql"],
+  "model": "gpt-5.3-codex",
+  "hooks": ["scope-guard"],
+  "params": {
+    "temperature": 0
+  }
+}

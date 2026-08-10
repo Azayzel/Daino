@@ -1,0 +1,15 @@
+{
+  "label": "demo-copilot-tuned",
+  "notes": "Second demo arm for out-of-box comparison",
+  "files": {
+    "CLAUDE.md": "0000000000000000",
+    "copilot-instructions.md": "1111111111111111"
+  },
+  "tools": ["read_file", "apply_patch"],
+  "tree": ["src", "sql"],
+  "model": "gpt-5.3-codex",
+  "hooks": ["scope-guard"],
+  "params": {
+    "temperature": 0
+  }
+}
