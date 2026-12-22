@@ -11,7 +11,7 @@
     "new-run": "bun src/new-run.ts"
   },
   "dependencies": {
-    "@duckdb/node-api": "^1.4.0"
+    "@duckdb/node-api": "1.4.5-r.1"
   },
   "devDependencies": {
     "@types/bun": "latest",

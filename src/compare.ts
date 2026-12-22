@@ -20,7 +20,8 @@ import {
   wilson,
   type RunRow,
 } from "./stats.ts";
-import { diffManifests, type BundleManifest } from "./bundle.ts";
+import { diffManifests } from "./bundle.ts";
+import type { BundleManifest } from "./schema.ts";
 
 interface Args {
   a: string;
@@ -80,7 +81,7 @@ const LOWER_IS_BETTER = [
 async function loadRuns(db: string, bundles: string[]): Promise<RunRow[]> {
   const instance = await DuckDBInstance.create(db);
   const con = await instance.connect();
-  // valid_runs already excludes truncated and unterminated runs.
+  // Only streams that passed the reducer's integrity checks can affect the verdict.
   const reader = await con.runAndReadAll(
     `SELECT * FROM valid_runs WHERE bundle_id IN (${bundles.map((b) => `'${b}'`).join(",")})`,
   );

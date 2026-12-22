@@ -28,21 +28,27 @@ await con.run(await readFile("sql/reduce.sql", "utf8"));
 const one = async (sql: string) =>
   (await con.runAndReadAll(sql)).getRowObjects()[0];
 
-const total = await one("SELECT count(*) AS n FROM runs");
 const valid = await one("SELECT count(*) AS n FROM valid_runs");
-const bad = await one(
-  `SELECT count(*) FILTER (WHERE NOT terminated) AS unterminated,
-          count(*) FILTER (WHERE NOT seq_ok)     AS truncated
-   FROM runs`,
+const integrity = await one(
+  `SELECT count(*) AS total,
+          count(*) FILTER (WHERE NOT terminated)  AS unterminated,
+          count(*) FILTER (WHERE NOT seq_ok)      AS truncated,
+          count(*) FILTER (WHERE NOT started)     AS bad_start,
+          count(*) FILTER (WHERE NOT identity_ok) AS bad_identity
+   FROM run_integrity`,
 );
 
-const dropped = Number(total.n) - Number(valid.n);
-const rate = Number(total.n) === 0 ? 0 : dropped / Number(total.n);
+const total = Number(integrity.total);
+const dropped = total - Number(valid.n);
+const rate = total === 0 ? 0 : dropped / total;
 
 console.log(
-  `runs ${total.n}   valid ${valid.n}   dropped ${dropped} (${(rate * 100).toFixed(1)}%)`,
+  `runs ${total}   valid ${valid.n}   dropped ${dropped} (${(rate * 100).toFixed(1)}%)`,
 );
-console.log(`  unterminated ${bad.unterminated}   truncated ${bad.truncated}`);
+console.log(
+  `  unterminated ${integrity.unterminated}   truncated ${integrity.truncated}` +
+  `   invalid start ${integrity.bad_start}   invalid identity ${integrity.bad_identity}`,
+);
 
 const arms = (
   await con.runAndReadAll("SELECT * FROM arm_summary ORDER BY arm")

@@ -4,8 +4,8 @@
 -- the NDJSON on disk stays the source of truth, and this file is disposable.
 -- Re-run it any time you add a metric.
 --
--- Usage:  duckdb results.duckdb -c ".read sql/reduce.sql"
--- Expects the glob in ${EVENTS_GLOB}, defaulting to runs/**/events.ndjson
+-- Usage: bun run reduce -- --glob 'runs/**/events.ndjson'
+-- The CLI sets DuckDB's events_glob variable before running this script.
 
 CREATE OR REPLACE TABLE events AS
 SELECT *
@@ -29,23 +29,30 @@ FROM read_json(
     }
 );
 
--- Guard: seq must be dense and start at zero, or the file was truncated.
+-- Check the whole stream before collapsing it to one row per run_id.
 CREATE OR REPLACE VIEW run_integrity AS
 SELECT
     run_id,
     count(*)                                    AS n_events,
     min(seq)                                    AS min_seq,
     max(seq)                                    AS max_seq,
-    max(seq) - min(seq) + 1 = count(*)
-        AND min(seq) = 0                        AS seq_ok,
-    count(*) FILTER (WHERE type = 'run_end') = 1 AS terminated
+    count(DISTINCT seq) = count(*)
+        AND min(seq) = 0 AND max(seq) = count(*) - 1 AS seq_ok,
+    count(*) FILTER (WHERE type = 'run_end') = 1
+        AND coalesce(max(seq) FILTER (WHERE type = 'run_end') = max(seq), false) AS terminated,
+    count(*) FILTER (WHERE type = 'run_start') = 1
+        AND count(*) FILTER (WHERE type = 'run_start' AND seq = 0) = 1 AS started,
+    run_id IS NOT NULL
+        AND bool_and(bundle_id IS NOT NULL AND task_id IS NOT NULL
+                     AND arm IS NOT NULL AND replicate IS NOT NULL)
+        AND count(DISTINCT (bundle_id, task_id, arm, replicate)) = 1 AS identity_ok
 FROM events
 GROUP BY run_id;
 
 -- One row per run. Everything downstream reads this.
 CREATE OR REPLACE VIEW runs AS
 WITH ends AS (
-    SELECT
+    SELECT DISTINCT ON (run_id)
         run_id,
         payload ->> 'status'                        AS status,
         TRY_CAST(payload ->> 'passed'  AS BOOLEAN)  AS passed,
@@ -56,15 +63,16 @@ WITH ends AS (
         TRY_CAST(payload ->> 'cost_usd' AS DOUBLE)  AS cost_usd,
         TRY_CAST(payload ->> 'wall_ms'  AS BIGINT)  AS wall_ms
     FROM events WHERE type = 'run_end'
+    ORDER BY run_id, seq DESC
 ),
 starts AS (
-    SELECT
+    SELECT DISTINCT ON (run_id)
         run_id,
         payload ->> 'model'       AS model,
         payload ->> 'fixture_sha' AS fixture_sha,
-        min(ts)                   AS started_at
+        ts                        AS started_at
     FROM events WHERE type = 'run_start'
-    GROUP BY 1, 2, 3
+    ORDER BY run_id, seq
 ),
 tools AS (
     SELECT
@@ -116,10 +124,11 @@ checks AS (
     GROUP BY 1
 ),
 meta AS (
-    SELECT DISTINCT run_id, bundle_id, task_id, arm, replicate FROM events
+    SELECT DISTINCT ON (run_id) run_id, bundle_id, task_id, arm, replicate
+    FROM events ORDER BY run_id, seq
 )
 SELECT
-    m.run_id, m.bundle_id, m.task_id, m.arm, m.replicate,
+    i.run_id, m.bundle_id, m.task_id, m.arm, m.replicate,
     s.model, s.fixture_sha, s.started_at,
     e.status,
     coalesce(e.passed, false)                       AS passed,
@@ -136,8 +145,9 @@ SELECT
     coalesce(r.distinct_paths, 0)                   AS distinct_paths,
     coalesce(c.checks_passed, 0)                    AS checks_passed,
     coalesce(c.checks_total, 0)                     AS checks_total,
-    i.seq_ok, i.terminated
-FROM meta m
+    i.seq_ok, i.terminated, i.started, i.identity_ok
+FROM run_integrity i
+LEFT JOIN meta   m USING (run_id)
 LEFT JOIN starts s USING (run_id)
 LEFT JOIN ends   e USING (run_id)
 LEFT JOIN tools  t USING (run_id)
@@ -145,12 +155,11 @@ LEFT JOIN errs   x USING (run_id)
 LEFT JOIN blocks b USING (run_id)
 LEFT JOIN hand   h USING (run_id)
 LEFT JOIN reads  r USING (run_id)
-LEFT JOIN checks c USING (run_id)
-LEFT JOIN run_integrity i USING (run_id);
+LEFT JOIN checks c USING (run_id);
 
 -- Only runs that are safe to include in a comparison.
 CREATE OR REPLACE VIEW valid_runs AS
-SELECT * FROM runs WHERE seq_ok AND terminated;
+SELECT * FROM runs WHERE seq_ok AND terminated AND started AND identity_ok;
 
 -- Per-check pass rates. Tells you which verifier is doing the work and which
 -- check every arm passes (and can therefore be retired).

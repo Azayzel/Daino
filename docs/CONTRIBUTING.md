@@ -7,12 +7,13 @@ Thanks for contributing. This project is an evaluation harness, so reproducibili
 1. Install dependencies:
 
 ```bash
-bun install
+bun install --frozen-lockfile
 ```
 
 2. Run core checks before opening a PR:
 
 ```bash
+bun test
 bun run reduce
 bun run check
 ```
