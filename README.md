@@ -26,7 +26,7 @@ flowchart LR
 ## Quick Start
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run reduce
 bun run check
 bun run compare -- demo00000001 demo00000002
@@ -38,6 +38,10 @@ Useful commands:
 bun run autopsy -- <run_id>
 bun run new-run -- --bundle <bundle_id> --task <task_id> --replicate 0
 ```
+
+`new-run` records the start of a run, not an outcome. The runner must append
+events starting at `seq: 1` and finish with one `run_end` before the run can
+contribute to a comparison.
 
 ## Documentation Map
 

@@ -131,7 +131,7 @@ One JSON object per line, append-only, never rewritten. The envelope stays stabl
 | `verify` | Per verifier check | per-check pass rates |
 | `run_end` | Terminal | pass, tokens, cost, wall time |
 
-`seq` is dense and starts at zero. The reducer treats any gap as a truncated run and drops it from comparisons. Log the truncation rate: a rising number means your runner is dying in ways you have not noticed.
+`seq` is dense and starts at zero. Missing, null, or duplicate sequence numbers exclude a run from comparisons, even when a duplicate masks a gap. Log the truncation rate: a rising number means your runner is dying in ways you have not noticed.
 
 ## Data model
 
@@ -183,7 +183,7 @@ erDiagram
     }
 ```
 
-`valid_runs` is `runs` filtered to `seq_ok AND terminated`. Every comparison reads that view and nothing else.
+`runs` has one row per `run_id`, even for malformed streams. `valid_runs` requires `seq_ok`, exactly one `run_start` at sequence zero (`started`), exactly one `run_end` at the last sequence (`terminated`), and a consistent, non-null bundle, task, arm, and replicate (`identity_ok`). Every comparison reads that view and nothing else.
 
 ## Metrics, in three tiers
 

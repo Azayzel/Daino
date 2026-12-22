@@ -9,29 +9,41 @@ This guide is the practical operating playbook for running Daino in day-to-day e
 3. Use the same task set for baseline and candidate (`tasks/<task_id>/`).
 4. Create run scaffolds:
 
-```bash
-bun run new-run -- --bundle <bundle_id> --task <task_id> --replicate 0
-```
+   ```bash
+   bun run new-run -- --bundle <bundle_id> --task <task_id> --replicate 0
+   ```
 
-5. Execute runs in an interleaved order across arms.
+   The scaffold contains a single `run_start`. Its arm, model, and optional
+   temperature come from the bundle manifest. Its `fixture_sha` comes from
+   `tasks/<task_id>/fixture/`; use `--fixture-sha <hash>` if your runner supplies
+   a frozen fixture elsewhere.
+
+5. Execute runs in an interleaved order across arms. Append events to each
+   scaffold starting at `seq: 1`, keep the run identity unchanged, and append
+   exactly one `run_end` with the actual outcome as the final event.
 6. Reduce and validate:
 
-```bash
-bun run reduce
-bun run check
-```
+   ```bash
+   bun run reduce
+   bun run check
+   ```
+
+   `check` exits nonzero if more than 5% of run IDs are dropped. A pending
+   scaffold counts as unterminated, not as a verifier failure. Older, unused
+   scaffolds that already contain a placeholder `run_end` still look terminal;
+   exclude those from the input glob rather than appending to them.
 
 7. Compare:
 
-```bash
-bun run compare -- <baseline_bundle_id> <candidate_bundle_id>
-```
+   ```bash
+   bun run compare -- <baseline_bundle_id> <candidate_bundle_id>
+   ```
 
 8. Autopsy suspicious runs:
 
-```bash
-bun run autopsy -- <run_id>
-```
+   ```bash
+   bun run autopsy -- <run_id>
+   ```
 
 ## PR Checklist
 
